@@ -1,0 +1,473 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mechanica · Curve workshop</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeeae0;color:#182e30;font:14px/1.45 "DejaVu Sans",Arial,sans-serif;--green:#006055;--red:#ad3d20;--line:#cecfc2}
+main{width:min(1200px,94vw);margin:auto}header,.row,.split,.controls,nav{display:flex;align-items:center;flex-wrap:wrap}.split,header,nav{justify-content:space-between}.row>*+*,.controls>*+*{margin-left:8px}header{border-bottom:1px solid #bec2b9;padding:16px 0}.logo{font:bold 26px Georgia,serif;letter-spacing:-1px}.badge,small,.mono{font:12px/1.5 monospace;color:#536461}h1{font:normal clamp(26px,3.1vw,44px)/1.08 Georgia,serif;letter-spacing:-1.2px;margin:10px 0}h2{font-size:16px;margin:6px 0}nav{margin:13px 0}button,.link,select{background:#fffdf5;font:600 13px/1.5 "DejaVu Sans",sans-serif;color:#163739;border:1px solid #aeb8b2;padding:9px 13px;border-radius:6px;cursor:pointer;text-decoration:none;display:inline-block}button[aria-pressed=true],.dark{background:var(--green);color:white;border-color:var(--green)}button:hover,.link:hover{border-color:#142932;box-shadow:0 2px 0 #142932}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #bb5a10;outline-offset:3px}
+.grid{display:grid;grid-template-columns:minmax(0,1.98fr) minmax(316px,1fr);gap:16px}aside,article,details{background:#fffdf6;border:1px solid var(--line);border-radius:12px;min-width:0}article{overflow:hidden;display:flex;flex-direction:column}.board{background:#faf8ed;position:relative;flex:1;min-height:360px}canvas{display:block;width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}.overlay{position:absolute;top:15px;left:18px;right:18px;pointer-events:none}.overlay b{background:#faf8edbb;padding:3px 6px}#angle{flex:1;min-width:60px}.controls{padding:12px;border-top:1px solid var(--line)}input{accent-color:var(--green)}
+aside{padding:18px}.alert{font:600 21px/1.25 "DejaVu Sans",sans-serif;margin:8px 0;color:var(--red)}.ok{color:var(--green)}.sub{font-size:13px;color:#465b58}#why{min-height:42px;margin:5px 0 12px}.metrics{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);border-top:1px solid var(--line);padding:13px 0;gap:10px}.metrics b{font:20px monospace;display:block}.metrics span{font-size:12px;color:#4d5f5d}#rod{width:100%;margin:8px 0 14px}.options button,.options .link{margin:0 4px 5px 0;padding:8px 10px}#search{width:100%;margin:8px 0}details,footer{margin:14px 0;padding:13px 17px}summary{cursor:pointer;font-weight:600}footer{padding:0;color:#495b56;font-size:12px}p{margin:6px 0}#status{overflow-wrap:anywhere}#pick{max-width:100%;margin:4px 0}.caption{padding:10px 16px;font-size:13px;color:#3e514d}.tag{color:#965520}.wide{width:100%;padding-top:8px}#file{max-width:100%}select{max-width:100%}.link[hidden],select[hidden]{display:none}
+@media(max-width:830px){main{max-width:620px}.grid{grid-template-columns:1fr}.board{min-height:300px}.controls{padding:10px}.controls>*+*{margin-left:4px}button,.link,select{padding:9px 10px}.controls button{padding:9px 7px}.controls input{flex:1;min-width:54px;width:60px}header .badge{display:none}.overlay{top:10px;left:6px;right:6px;font-size:11px}nav{margin:9px 0}nav .row{width:100%}nav select{margin:6px 0 0}h1{margin-top:0}aside{padding:14px}.row>*+*{margin-left:5px}.caption{font-size:12px}.badge{font-size:11px}.logo{font-size:23px}header{padding:10px 0}}
+</style></head><body>
+<main><header><div class="row"><span class="logo">Mechanica</span><span class="badge"> / M1 · Four-bar</span></div><div class="row"><button id="reset"></button><button id="lang">简中</button></div></header>
+<nav><h1 id="title"></h1><div class="row"><button id="failed"></button><button id="safe"></button><select id="which"></select></div></nav>
+<div class="grid"><article>
+<div class="board"><canvas id="stage" tabindex="0"></canvas><div class="split overlay"><b id="instruction"></b><b id="angleText" class="mono"></b></div></div>
+<div class="caption" id="legend"></div>
+<div class="controls"><button id="play" class="dark"></button><button id="slow"></button><input type="range" min="0" max="360" step="0.01" id="angle"><button id="explode"></button><button id="heat"></button></div>
+</article>
+<aside><div class="split"><small id="mode"></small><button id="jump"></button></div><div aria-live="polite"><div class="alert" id="result"></div><p id="why" class="sub"></p></div>
+<div class="metrics" id="stats"></div>
+<div class="split wide"><label id="rodLabel" for="rod"></label><b class="mono" id="mm"></b></div>
+<input type="range" id="rod" min="1" max="200" step=".01">
+<div class="options"><button id="draw"></button><button id="upload"></button><input id="file" hidden type="file" accept=".svg,.json"></div>
+<button class="dark" id="search"></button><select hidden id="pick"></select>
+<p id="status" class="sub" role="status"></p>
+<div class="options"><a class="link" id="json">JSON</a><a class="link" id="svg">SVG</a><a class="link" id="sample"></a></div></aside></div>
+<details><summary id="report"></summary><p id="exp"></p><p id="limits"></p><p id="parameters" class="mono"></p></details>
+<footer id="foot"></footer></main>
+<script>'use strict';
+const TAU=2*Math.PI, DEG=360/TAU, N=128;
+const sq=x=>x*x, gap=(a,b)=>Math.sqrt(sq(a[0]-b[0])+sq(a[1]-b[1]));
+function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
+function pose([g,r,b,c,u,v,s],a){
+ const x=r*Math.cos(a),y=r*Math.sin(a),d=Math.hypot(g-x,y);
+ if(d<=Math.abs(b-c)||d>=b+c)return null;
+ const m=(b*b+d*d-c*c)/(2*d),h=s*Math.sqrt(Math.max(0,b*b-m*m)),X=(g-x)/d,Y=-y/d;
+ const i=(m*X-h*Y)/b,j=(m*Y+h*X)/b;
+ return [[0,0],[x,y],[x+b*i,y+b*j],[g,0],[x+u*i-v*j,y+u*j+v*i]]
+}
+function full([g,r,b,c]){return Math.abs(g-r)>Math.abs(b-c)&&g+r<b+c}
+function path(p,n){
+ let a=[];
+ for(let i=0;i<n;i++){let w=pose(p,TAU*i/n);if(!w)return null;a.push(w[4])}
+ return a
+}
+const links=[[0,1],[1,2],[2,3],[0,3],[1,4],[2,4]];
+function distSeg(q,a,b){
+ let dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;
+ const t=l?Math.min(1,Math.max(0,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l)):0;
+ return Math.sqrt(sq(q[0]-a[0]-t*dx)+sq(q[1]-a[1]-t*dy))
+}
+function clearance(w){
+ let best=Infinity;
+ for(let i=0;i<4;i++){
+  for(let j=0;j<i;j++)if(i!==2||j!==0)best=Math.min(best,gap(w[i],w[j])-6);
+  for(let l=0;l<6;l++){
+   const [j,k]=links[l],level=[1,2,3,0,2,2][l];
+   if(i!==j&&i!==k&&level>=[0,1,2,0][i]&&level<=[1,2,3,3][i])best=Math.min(best,distSeg(w[i],w[j],w[k])-4.5)
+  }
+ }
+ return best
+}
+function transmission([g,r,b,c],a){
+ return Math.acos(Math.min(1,Math.abs((b*b+c*c-g*g-r*r+2*g*r*Math.cos(a))/(2*b*c))))*DEG
+}
+function bounds(q){
+ let x=Infinity,y=x,X=-x,Y=X;
+ for(const [a,b] of q){x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b)}
+ return {x,y,X,Y,d:Math.hypot(X-x,Y-y)}
+}
+function validateTarget(q){
+ if(!Array.isArray(q)||q.length<3||q.length>4096||!q.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6))||bounds(q).d<1e-6)throw Error('path');
+ return q
+}
+function resample(q,n){
+ const cum=[0],m=q.length;
+ for(let i=0;i<m;i++)cum.push(cum[i]+gap(q[i],q[(i+1)%m]));
+ let j=0,out=[];
+ for(let i=0;i<n;i++){
+  const t=cum[m]*i/n;
+  while(j<m-1&&cum[j+1]<=t)j++;
+  let h=(t-cum[j])/(cum[j+1]-cum[j]||1),a=q[j],b=q[(j+1)%m];
+  out.push([a[0]+h*(b[0]-a[0]),a[1]+h*(b[1]-a[1])])
+ }
+ return out
+}
+function centered(q,n){
+ const a=resample(q,n),x=a.reduce((s,v)=>s+v[0],0)/n,y=a.reduce((s,v)=>s+v[1],0)/n;
+ let norm=0;
+ for(let p of a){p[0]-=x;p[1]-=y;norm+=sq(p[0])+sq(p[1])}
+ return {a,x,y,norm,d:bounds(q).d}
+}
+// Least-squares complex similarity for every cyclic offset in both directions.
+function match(q,target){
+ const n=target.a.length,c=centered(q,n),a=c.a,b=target.a;
+ let best=-1,R,I,offset,step;
+ for(let dir of [1,-1])for(let k=0;k<n;k++){
+  let re=0,im=0,j=k;
+  for(let i=0;i<n;i++){
+   const x=a[i],y=b[j];
+   re+=x[0]*y[0]+x[1]*y[1];im+=x[0]*y[1]-x[1]*y[0];
+   j+=dir;if(j<0)j=n-1;if(j===n)j=0
+  }
+  const z=re*re+im*im;
+  if(z>best){best=z;R=re/c.norm;I=im/c.norm;offset=k;step=dir}
+ }
+ let errors=[],sum=0;
+ for(let i=0;i<n;i++){
+  const [x,y]=a[i],v=b[(offset+i*step+n)%n];
+  const e=Math.sqrt(sq(R*x-I*y-v[0])+sq(I*x+R*y-v[1]))/target.d;
+  errors.push(e);sum+=e*e
+ }
+ return {rms:Math.sqrt(sum/n),peak:Math.max(...errors),errors,offset,step,
+         transform:[R,I,target.x-R*c.x+I*c.y,target.y-I*c.x-R*c.y]}
+}
+function project([x,y],[a,b,c,d]){return [a*x-b*y+c,b*x+a*y+d]}
+const ranges=[[100,100],[12,56],[52,145],[50,140],[-65,165],[-108,108]];
+function sample(rand){
+ for(;;){
+  const p=ranges.map(([l,h])=>l+rand()*(h-l));p.push(rand()<.5?1:-1)
+  if(full(p))return p
+ }
+}
+function search(q,budget,seed,method){
+ const rand=random(seed),target=centered(validateTarget(q),32);
+ let pool=[],closest=null,strong=null,chosen=null;
+ for(let it=0;it<budget;it++){
+  let p;
+  if(method==='random'||it<budget*.28)p=sample(rand)
+  else{
+   const scale=Math.max(.001,.095*(1-it/budget)**2);
+   const base=pool[Math.floor(rand()**2*pool.length)].p;
+   p=base.slice();
+   for(let j=1,k=1+Math.floor(5*rand());j<=5;j++)if(k===j||rand()<.3){
+    const [l,h]=ranges[j];
+    p[j]=Math.max(l,Math.min(h,p[j]+(rand()*2-1)*scale*(h-l)))
+   }
+   if(!full(p))p=sample(rand)
+  }
+  const pts=[],angle=Math.min(transmission(p,0),transmission(p,Math.PI));
+  let margin=Infinity;
+  for(let j=0;j<64;j++){
+   let w=pose(p,TAU*j/64);
+   pts.push(w[4]);margin=Math.min(margin,clearance(w))
+  }
+  const fit=match(pts,target),loss=fit.rms+.24*fit.peak+.000002*(p[1]+p[2]+p[3]+Math.hypot(p[4],p[5]));
+  const risk=Math.max(0,18-angle)/240+Math.max(0,3-margin)/100;
+  const ok=angle>=12&&margin>0;
+  const item={p,score:loss+risk+(ok?0:.5),margin,angle,rms:fit.rms,peak:fit.peak};
+  if(!closest||fit.rms<closest.rms)closest=item;
+  if(ok&&(!strong||loss+2*risk<strong.safe))strong={...item,safe:loss+2*risk};
+  if(!chosen||item.score<chosen.score)chosen=item;
+  if(pool.length<12||item.score<pool[11].score){pool.push(item);pool.sort((a,b)=>a.score-b.score);pool.length=Math.min(12,pool.length)}
+ }
+ return {chosen,closest,strong,budget,seed,method}
+}
+
+// Independent angle solution, determinant distances and measured transmission.
+function inspectPose(p,a){
+ const [g,r,b,c,u,v,s]=p,A=[0,0],D=[g,0],B=[r*Math.cos(a),r*Math.sin(a)];
+ const length=(a,b)=>Math.hypot(b[1]-a[1],b[0]-a[0]);
+ const d=length(B,D),cos=(d*d+b*b-c*c)/(2*d*b);
+ if(!Number.isFinite(cos)||Math.abs(cos)>=1)return {reason:'closure',a};
+ const z=Math.atan2(-B[1],g-B[0])+s*Math.acos(cos);
+ const C=[B[0]+b*Math.cos(z),B[1]+b*Math.sin(z)];
+ const pen=[B[0]+u*Math.cos(z)-v*Math.sin(z),B[1]+u*Math.sin(z)+v*Math.cos(z)];
+ const dots=[A,B,C,D],bars=[[A,D],[A,B],[B,C],[C,D],[B,pen],[C,pen]];
+ function distance(P,L,H){
+  const x=length(P,L),y=length(P,H),m=length(L,H);
+  if(!m||x*x>=m*m+y*y||y*y>=m*m+x*x)return Math.min(x,y);
+  return Math.abs((P[0]-L[0])*(H[1]-L[1])-(P[1]-L[1])*(H[0]-L[0]))/m
+ }
+ let margin=1e9,pair='';
+ function keep(v,name){if(v<margin){margin=v;pair=name}}
+ dots.forEach((P,i)=>{
+  for(let j=0;j<i;j++)if(i!==2||j!==0)keep(length(P,dots[j])-6,'pin '+i+' / '+j);
+  bars.forEach(([L,H],k)=>{if([[0,1],[1,2,4,5],[2,3,4,5],[0,1,2,3,4,5]][i].includes(k)&&P!==L&&P!==H)keep(distance(P,L,H)-4.5,'pin '+i+' / bar '+k)})
+ })
+ const angle=Math.asin(Math.min(1,Math.abs((B[0]-C[0])*(D[1]-C[1])-(D[0]-C[0])*(B[1]-C[1]))/(b*c)))*DEG;
+ return {a,margin,angle,pair,pen,C,reason:margin<=0?'collision':angle<12?'angle':''}
+}
+function audit(p,q,n=1440){
+ let rows=[],minGap,minAngle,first=null;
+ function evaluate(a){
+  const v=inspectPose(p,a);
+  if(v.reason&&(!first||a<first.a))first=v;
+  if(v.pen){
+   if(!minGap||v.margin<minGap.margin)minGap=v;
+   if(!minAngle||v.angle<minAngle.angle)minAngle=v
+  }
+  return v
+ }
+ for(let j=0;j<n;j++)rows.push(evaluate(TAU*j/n));
+ const end=evaluate(TAU),loop=end.C&&rows[0].C&&gap(end.C,rows[0].C)<1e-8;
+ const strict=Math.min(Math.abs(p[0]-p[1])-Math.abs(p[2]-p[3]),p[2]+p[3]-p[0]-p[1])>0;
+ if(!loop||!strict||rows.some(x=>!x.pen))return {ok:false,reason:'closure',first:first?first.a*DEG:0,loop:!!loop,n};
+ let target=centered(q,N),base=match(rows.map(x=>x.pen),target),peak=base.errors.indexOf(base.peak);
+ let arc=[0];for(let j=1;j<=n;j++)arc.push(arc[j-1]+gap(rows[j-1].pen,rows[j%n].pen));
+ let at=arc.findIndex(x=>x>=peak*arc[n]/N);
+ // Bisect the identified risk regions, including the first sampled violation.
+ const extra=new Map();
+ for(let index of [Math.round(minGap.a*n/TAU),Math.round(minAngle.a*n/TAU),at,first?Math.round(first.a*n/TAU):at]){
+  for(let h=-32;h<=32;h++){
+   if(h%16===0)continue;
+   let i=(index*16+h+n*16)%(n*16);
+   if(!extra.has(i))extra.set(i,evaluate(TAU*i/(n*16)))
+  }
+ }
+ const dense=rows.concat([...extra.values()]).sort((a,b)=>a.a-b.a);
+ const fit=match(dense.map(x=>x.pen),target);
+ return {n,extra:extra.size,ok:!first,loop,margin:minGap.margin,pair:minGap.pair,angle:minAngle.angle,
+         first:first?first.a*DEG:null,reason:first?first.reason:'',fit}
+}
+function stress(p,q,count=200){
+ const rand=random(8901),s={count,closure:0,collision:0,angle:0,valid:0,results:[]};
+ for(let j=0;j<count;j++){
+  let k=p.map((x,i)=>i===6?x:x+.5*(rand()-.5)),r=audit(k,q);
+  s[r.reason||'valid']++;
+  s.results.push([r.reason||'valid',r.first,r.fit?r.fit.rms:null,r.fit?r.fit.peak:null])
+ }
+ return s
+}
+
+const specimens=[
+ [100,23,121,63,133,88,-1],
+ [100,23,121,63,133,93,-1],
+ [100,47,61,109,5,106,1]
+]
+function challenge(k){
+ return Array.from({length:512},(_,j)=>{
+  let t=TAU*j/512,c=Math.cos(t),s=Math.sin(t),r=1+.42*Math.cos(7*t);
+  return [[c*r,s*r],[c,Math.sin(3*t)],[c**3,s**3],[Math.sin(2*t),Math.cos(5*t)],[Math.sign(c)*Math.abs(c)**.25,Math.sign(s)*Math.abs(s)**.25]][k]
+ })
+}
+function pattern(i){return i===2?challenge(0):path(specimens[i?2:0],720)}
+
+function parseSVG(svg){
+ if(svg.length>131072)throw Error('limit');
+ // Read a single absolute M L ... Z outline as text. Never create DOM nodes.
+ const m=svg.match(/^\s*<svg(?:\s+(?:xmlns|viewBox|height|width)="[^"<>]*")*\s*>\s*<path\s+d="([MLZ0-9.,+\s-]+)"\s*\/>\s*<\/svg>\s*$/)
+ if(!m)throw Error('svg')
+ const t=m[1].replace(/,/g,' ').replace(/([MLZ])/g,' $1 ').trim().split(/\s+/)
+ if(t.shift()!=='M'||t.pop()!=='Z')throw Error('open')
+ let q=[]
+ for(let i=0;i<t.length;){
+  if(q.length&&t[i++ ]!=='L')throw Error('svg');
+  q.push([Number(t[i++]),-Number(t[i++])])
+ }
+ return validateTarget(q)
+}
+function model(p,q){
+ if(!Array.isArray(p)||p.length!==7||!p.every(x=>Number.isFinite(x)&&Math.abs(x)<=500)||p.slice(0,4).some(x=>x<1)||Math.abs(p[6])!==1)throw Error('geometry')
+ validateTarget(q);
+ const a=audit(p,q);
+ return {version:'M1',units:'mm',p,q,errors:a.fit?a.fit.errors:null,reason:a.reason}
+}
+function restore(text){
+ if(text.length>524288)throw Error('limit')
+ const match=text.match(/<metadata id="M1">([^<]+)<\/metadata>/)
+ const d=JSON.parse(match?match[1]:text)
+ if(d.version!=='M1'||d.units!=='mm')throw Error('version')
+ const rebuilt=model(d.p,d.q)
+ if(rebuilt.reason!==d.reason||!Array.isArray(d.errors)&&d.errors!==null||rebuilt.errors===null&&d.errors!==null||rebuilt.errors!==null&&(!d.errors||d.errors.length!==N||d.errors.some((e,i)=>!Number.isFinite(e)||Math.abs(e-rebuilt.errors[i])>1e-8)))throw Error('mismatch')
+ return rebuilt
+}
+function dimensioned(d){
+ const p=d.p,[g,r,b,c,u,v,s]=p,w=pose(p,0)||pose(p,Math.PI/2)
+ const body=w?links.map(([j,k],i)=>'<line stroke="'+['#b83c23','#1d9572','#417ec3','#474655','#1d9572','#1d9572'][i]+'" stroke-width="3" x1="'+w[j][0]+'" y1="'+(-w[j][1])+'" x2="'+w[k][0]+'" y2="'+(-w[k][1])+'"/>').join(''):''
+ const bnd=bounds(w||[[0,0],[100,0]]),width=Math.max(310,bnd.X-bnd.x+40),height=bnd.Y-bnd.y+65;
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'mm" height="'+height+'mm" viewBox="'+[bnd.x-20,-bnd.Y-20,width,height].join(' ')+'"><metadata id="M1">'+JSON.stringify(d)+'</metadata>'+body+'<text font-size="6" x="'+bnd.x+'" y="'+(15-bnd.y)+'">mm · ground '+g+' · crank '+r.toFixed(3)+' · coupler '+b.toFixed(3)+' · rocker '+c.toFixed(3)+'</text><text font-size="6" x="'+bnd.x+'" y="'+(26-bnd.y)+'">pen ('+u.toFixed(3)+', '+v.toFixed(3)+') · branch '+s+' · digital geometry only · '+(d.reason||'sampled')+'</text></svg>'
+}
+
+const measured={"key":"9f745ad92dc36a94413349dea542cbd3223f367e8dec45aa30529879b5f64346","summary":[{"type":"random","hard":false,"trials":60,"passed":59,"meanRms":0.007882062151442442,"worstPeak":0.04707456497117993},{"type":"random","hard":true,"trials":15,"passed":0,"meanRms":0.138381392581294,"worstPeak":0.5423844435456346},{"type":"local","hard":false,"trials":60,"passed":59,"meanRms":0.005365308170728748,"worstPeak":0.0375358876170649},{"type":"local","hard":true,"trials":15,"passed":0,"meanRms":0.13827294562757955,"worstPeak":0.5428648857655445}],"examples":[{"p":[100,23,121,63,133,88,-1],"rms":1.4285397465337514e-06,"peak":3.863887177049192e-06,"reason":"collision","first":61.90625,"angle":33.72012842118802,"margin":-0.7318647668188412,"extra":240,"stress":{"count":200,"closure":0,"collision":200,"angle":0,"valid":0}},{"p":[100,23,121,63,133,93,-1],"rms":0.008638623328455233,"peak":0.015099077457062402,"reason":"","first":null,"angle":33.72012842118802,"margin":1.8388960057040604,"extra":180,"stress":{"count":200,"closure":0,"collision":0,"angle":0,"valid":200}},{"p":[100,47,61,109,5,106,1],"rms":3.1827253513161383e-06,"peak":9.94133658310811e-06,"reason":"","first":null,"angle":15.84069416705978,"margin":40.999999999999986,"extra":180,"stress":{"count":200,"closure":0,"collision":0,"angle":0,"valid":200}}]};
+const workerText="'use strict';\nconst TAU=2*Math.PI, DEG=360/TAU, N=128;\nconst sq=x=>x*x, gap=(a,b)=>Math.sqrt(sq(a[0]-b[0])+sq(a[1]-b[1]));\nfunction random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}\nfunction pose([g,r,b,c,u,v,s],a){\n const x=r*Math.cos(a),y=r*Math.sin(a),d=Math.hypot(g-x,y);\n if(d<=Math.abs(b-c)||d>=b+c)return null;\n const m=(b*b+d*d-c*c)/(2*d),h=s*Math.sqrt(Math.max(0,b*b-m*m)),X=(g-x)/d,Y=-y/d;\n const i=(m*X-h*Y)/b,j=(m*Y+h*X)/b;\n return [[0,0],[x,y],[x+b*i,y+b*j],[g,0],[x+u*i-v*j,y+u*j+v*i]]\n}\nfunction full([g,r,b,c]){return Math.abs(g-r)>Math.abs(b-c)&&g+r<b+c}\nfunction path(p,n){\n let a=[];\n for(let i=0;i<n;i++){let w=pose(p,TAU*i/n);if(!w)return null;a.push(w[4])}\n return a\n}\nconst links=[[0,1],[1,2],[2,3],[0,3],[1,4],[2,4]];\nfunction distSeg(q,a,b){\n let dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;\n const t=l?Math.min(1,Math.max(0,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l)):0;\n return Math.sqrt(sq(q[0]-a[0]-t*dx)+sq(q[1]-a[1]-t*dy))\n}\nfunction clearance(w){\n let best=Infinity;\n for(let i=0;i<4;i++){\n  for(let j=0;j<i;j++)if(i!==2||j!==0)best=Math.min(best,gap(w[i],w[j])-6);\n  for(let l=0;l<6;l++){\n   const [j,k]=links[l],level=[1,2,3,0,2,2][l];\n   if(i!==j&&i!==k&&level>=[0,1,2,0][i]&&level<=[1,2,3,3][i])best=Math.min(best,distSeg(w[i],w[j],w[k])-4.5)\n  }\n }\n return best\n}\nfunction transmission([g,r,b,c],a){\n return Math.acos(Math.min(1,Math.abs((b*b+c*c-g*g-r*r+2*g*r*Math.cos(a))/(2*b*c))))*DEG\n}\nfunction bounds(q){\n let x=Infinity,y=x,X=-x,Y=X;\n for(const [a,b] of q){x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b)}\n return {x,y,X,Y,d:Math.hypot(X-x,Y-y)}\n}\nfunction validateTarget(q){\n if(!Array.isArray(q)||q.length<3||q.length>4096||!q.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6))||bounds(q).d<1e-6)throw Error('path');\n return q\n}\nfunction resample(q,n){\n const cum=[0],m=q.length;\n for(let i=0;i<m;i++)cum.push(cum[i]+gap(q[i],q[(i+1)%m]));\n let j=0,out=[];\n for(let i=0;i<n;i++){\n  const t=cum[m]*i/n;\n  while(j<m-1&&cum[j+1]<=t)j++;\n  let h=(t-cum[j])/(cum[j+1]-cum[j]||1),a=q[j],b=q[(j+1)%m];\n  out.push([a[0]+h*(b[0]-a[0]),a[1]+h*(b[1]-a[1])])\n }\n return out\n}\nfunction centered(q,n){\n const a=resample(q,n),x=a.reduce((s,v)=>s+v[0],0)/n,y=a.reduce((s,v)=>s+v[1],0)/n;\n let norm=0;\n for(let p of a){p[0]-=x;p[1]-=y;norm+=sq(p[0])+sq(p[1])}\n return {a,x,y,norm,d:bounds(q).d}\n}\n// Least-squares complex similarity for every cyclic offset in both directions.\nfunction match(q,target){\n const n=target.a.length,c=centered(q,n),a=c.a,b=target.a;\n let best=-1,R,I,offset,step;\n for(let dir of [1,-1])for(let k=0;k<n;k++){\n  let re=0,im=0,j=k;\n  for(let i=0;i<n;i++){\n   const x=a[i],y=b[j];\n   re+=x[0]*y[0]+x[1]*y[1];im+=x[0]*y[1]-x[1]*y[0];\n   j+=dir;if(j<0)j=n-1;if(j===n)j=0\n  }\n  const z=re*re+im*im;\n  if(z>best){best=z;R=re/c.norm;I=im/c.norm;offset=k;step=dir}\n }\n let errors=[],sum=0;\n for(let i=0;i<n;i++){\n  const [x,y]=a[i],v=b[(offset+i*step+n)%n];\n  const e=Math.sqrt(sq(R*x-I*y-v[0])+sq(I*x+R*y-v[1]))/target.d;\n  errors.push(e);sum+=e*e\n }\n return {rms:Math.sqrt(sum/n),peak:Math.max(...errors),errors,offset,step,\n         transform:[R,I,target.x-R*c.x+I*c.y,target.y-I*c.x-R*c.y]}\n}\nfunction project([x,y],[a,b,c,d]){return [a*x-b*y+c,b*x+a*y+d]}\nconst ranges=[[100,100],[12,56],[52,145],[50,140],[-65,165],[-108,108]];\nfunction sample(rand){\n for(;;){\n  const p=ranges.map(([l,h])=>l+rand()*(h-l));p.push(rand()<.5?1:-1)\n  if(full(p))return p\n }\n}\nfunction search(q,budget,seed,method){\n const rand=random(seed),target=centered(validateTarget(q),32);\n let pool=[],closest=null,strong=null,chosen=null;\n for(let it=0;it<budget;it++){\n  let p;\n  if(method==='random'||it<budget*.28)p=sample(rand)\n  else{\n   const scale=Math.max(.001,.095*(1-it/budget)**2);\n   const base=pool[Math.floor(rand()**2*pool.length)].p;\n   p=base.slice();\n   for(let j=1,k=1+Math.floor(5*rand());j<=5;j++)if(k===j||rand()<.3){\n    const [l,h]=ranges[j];\n    p[j]=Math.max(l,Math.min(h,p[j]+(rand()*2-1)*scale*(h-l)))\n   }\n   if(!full(p))p=sample(rand)\n  }\n  const pts=[],angle=Math.min(transmission(p,0),transmission(p,Math.PI));\n  let margin=Infinity;\n  for(let j=0;j<64;j++){\n   let w=pose(p,TAU*j/64);\n   pts.push(w[4]);margin=Math.min(margin,clearance(w))\n  }\n  const fit=match(pts,target),loss=fit.rms+.24*fit.peak+.000002*(p[1]+p[2]+p[3]+Math.hypot(p[4],p[5]));\n  const risk=Math.max(0,18-angle)/240+Math.max(0,3-margin)/100;\n  const ok=angle>=12&&margin>0;\n  const item={p,score:loss+risk+(ok?0:.5),margin,angle,rms:fit.rms,peak:fit.peak};\n  if(!closest||fit.rms<closest.rms)closest=item;\n  if(ok&&(!strong||loss+2*risk<strong.safe))strong={...item,safe:loss+2*risk};\n  if(!chosen||item.score<chosen.score)chosen=item;\n  if(pool.length<12||item.score<pool[11].score){pool.push(item);pool.sort((a,b)=>a.score-b.score);pool.length=Math.min(12,pool.length)}\n }\n return {chosen,closest,strong,budget,seed,method}\n}\n\nself.onmessage=e=>{\n try{\n  const {q,seed,budget}=e.data;\n  let r=search(q,budget,seed,'local')\n  self.postMessage({r})\n }catch(ex){self.postMessage({error:ex.message})}\n}\n";
+const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v,stage=$('stage'),ctx=stage.getContext('2d')
+let cn=false,p,q,auditResult,design,theta=0,playing=false,slow=false,layers=false,heat=false,drawMode=false,drag=false,stroke=[],worker=null,selection=0,variant=0,choices=null,screen,trace=[],overlay=[],message='',last=0
+const L=(en,zh)=>cn?zh:en,percent=x=>(100*x).toFixed(3)+'%',press=(id,v)=>$(id).setAttribute('aria-pressed',v)
+const colors=['#d45330','#007369','#355984','#6a7371','#007369','#007369']
+function download(id,text,type,name){
+ const el=$(id)
+ if(el.href)URL.revokeObjectURL(el.href)
+ el.href=URL.createObjectURL(new Blob([text],{type}));el.download=name
+}
+function stop(){if(worker)worker.terminate();worker=null;playing=false;drawMode=false;drag=false;stroke=[]}
+function sampleCase(i){
+ stop();selection=i<2?0:i-1;variant=i;choices=null;message=''
+ p=specimens[Math.min(i,2)].slice();q=pattern(selection);theta=0;layers=false;heat=false
+ measure();if(auditResult.first!==null)theta=auditResult.first/DEG
+ render()
+}
+function measure(){
+ auditResult=audit(p,q);const r=auditResult
+ trace=path(p,720)||[];overlay=[]
+ if(trace.length&&r.fit){
+  const [R,I,x,y]=r.fit.transform,d=R*R+I*I
+  overlay=q.map(([u,v])=>[((u-x)*R+(v-y)*I)/d,((v-y)*R-(u-x)*I)/d])
+ }
+ design={version:'M1',units:'mm',p,q,reason:r.reason,errors:r.fit?r.fit.errors:null}
+ download('json',JSON.stringify(design),'application/json','mechanica.json')
+ download('svg',dimensioned(design),'image/svg+xml','mechanica.svg')
+ $('rod').max=Math.max(200,p[2]);$('rod').value=p[2]
+}
+function render(){
+ const r=auditResult
+ document.documentElement.lang=L('en','zh-CN');put('lang',L('简中','EN'))
+ const labels={reset:L('Reset','重置'),title:L('Can it turn all the way?','曲柄能转完整圈吗？'),failed:L('Collision','碰撞件'),safe:L('Full turn','可转整圈'),play:playing?L('Pause','暂停'):L('Play','播放'),slow:L('Slow','慢放'),heat:L('Error','误差'),explode:L('Layers','拆层'),rodLabel:L('Coupler length','连杆长度'),draw:drawMode?L('Cancel drawing','取消绘制'):L('Draw path','手绘'),upload:L('Open SVG / JSON','导入 SVG / JSON'),search:worker?L('Cancel search','取消搜索'):L('Find a mechanism','搜索机构'),sample:L('Failure JSON','失败件 JSON'),jump:L('First issue','首处问题'),report:L('Geometry & measured trials','几何与实测实验')}
+ for(let k in labels)put(k,labels[k])
+ for(let [k,v] of Object.entries({angle:L('Crank angle','曲柄角度'),stage:L('Four-bar. Arrow keys move the crank.','四杆机构，方向键移动曲柄'),which:L('Pattern','图案'),pick:L('Design','候选'),file:L('File','文件')}))$(k).setAttribute('aria-label',v)
+ press('failed',variant===0);press('safe',variant===1);press('slow',slow);press('heat',heat);press('explode',layers);press('draw',drawMode)
+ $('which').innerHTML=L(['Orbit','Petal','Seven peaks','Custom'],['环轨','花瓣','七峰挑战','自定义']).map((v,i)=>'<option '+(i===3?'disabled':'')+' value="'+i+'">'+v+'</option>').join('')
+ $('which').value=selection
+ $('pick').hidden=!choices
+ if(choices){
+  const prev=$('pick').value
+  $('pick').innerHTML=L(['Balanced','Closest sampled','Larger margin score'],['综合','粗筛最接近','偏重机械余量']).map((x,i)=>'<option value="'+i+'" '+(!choices[i]?'disabled':'')+'>'+x+'</option>').join('')
+  $('pick').value=prev||'0'
+ }
+ put('mode',L('ROTATION · ','整周 · ')+(r.n+(r.extra||0))+L(' POSES',' 姿态'))
+ $('jump').disabled=r.first===null
+ put('instruction',drawMode?L('Draw a closed loop','画一条闭合曲线'):L('Drag the orange crank','拖动橙色曲柄'))
+ put('legend',L('Dashed target  /  solid pen path  /  '+(heat?'red = higher ordered error':'red ring = interference'),'虚线目标  /  实线笔迹  /  '+(heat?'红色表示较大误差':'红环表示干涉')))
+ put('result',r.ok?L('Full turn sampled','整圈采样通过'):L({angle:'Poor transmission',collision:'Pin collision',closure:'Cannot close'}[r.reason],{angle:'传动角过小',collision:'销轴碰撞',closure:'无法闭合'}[r.reason])+' · '+r.first.toFixed(2)+'°')
+ $('result').className='alert'+(r.ok?' ok':'')
+ let explanation=variant===0?L('The pen bracket crosses the right ground pin. Try Full turn.','笔架撞到右侧固定销。试试可转整圈版本。'):variant===1?L('The pen offset moves from 88 to 93 mm. Compare the small path error with the added clearance.','笔尖偏移从 88 改到 93 毫米。比较新增的间隙和轨迹误差。'):
+ r.ok?(r.fit.rms<=.025&&r.fit.peak<=.075?L('Within both path thresholds.','两项误差均达标。'):L('Approximation only. Path threshold missed.','仅为近似，轨迹误差未达标。')):L('Mechanical screen failed. Adjust the coupler or search again.','机械检查失败。调整连杆或重新搜索。')
+ put('why',explanation)
+ let vals=[r.fit?percent(r.fit.rms):'—',r.fit?percent(r.fit.peak):'—',r.fit?r.margin.toFixed(2)+' mm':'—',r.fit?r.angle.toFixed(1)+'°':'—']
+ $('stats').innerHTML=L(['Path RMS','Worst point','Min. clearance','Min. transmission'],['轨迹均方根','最大误差','最小间隙','最小传动角']).map((v,i)=>'<span>'+v+'<b>'+vals[i]+'</b></span>').join('')
+ put('mm',p[2].toFixed(2)+' mm')
+ const notes={open:L('Open stroke rejected. Meet the starting point.','拒绝开放曲线，请回到起点。'),bad:L('Invalid input. Use one M L … Z path or a verified M1 export.','输入无效，仅接受一条 M L … Z 路径或校验通过的 M1 文件。'),search:L('Searching 1,200 candidates…','正在搜索 1,200 个候选…'),done:L('1,200 trials · seed 41 · finite budget','1,200 次 · 种子 41 · 有限预算'),cancel:L('Search cancelled.','搜索已取消。'),error:L('Worker failed.','工作线程失败。')}
+ put('status',notes[message]||L('Search uses the current target.','搜索基于当前目标。'))
+ put('parameters','[g, r, b, c, u, v, ±] = '+p.map(x=>+x.toFixed(4)).join(', ')+' · mm')
+ const scores=measured.summary.map(x=>x.passed+'/'+x.trials)
+ put('exp',L('Offline trials · random then local, reachable / difficult. ','离线试验 · 随机和局部搜索，各为可达 / 困难。')+scores.join('  ·  ')+L('. Default collision and alternative survived 0 and 200 of 200 simulated ±0.25 mm perturbations.','。默认碰撞与替代方案各做 200 次 ±0.25 毫米模拟扰动，分别通过 0 和 200 次。'))
+ put('limits',L('Fitted with translation, rotation, scale, phase and traversal reversal. Layer spacing 6 mm. Exploded offsets are illustrative. Open strokes need endpoint gap ≤ 4% of diagonal and snap explicitly within that tolerance. SVG subset uses uppercase M, repeated L and Z.','允许平移、旋转、缩放、相位及反向。层距 6 毫米，拆解偏移为示意。手绘端点在对角线 4% 内吸合，超出则拒绝。SVG 子集仅限大写 M、重复 L、Z。'))
+ put('foot',L('M1  ·  Live geometry in mm. Arrow keys step. Space plays. A sampled turn leaves gaps between checks. Digital geometry only. Assembly, strength and safety unverified.','M1  ·  现场计算，单位毫米。方向键步进，空格播放。离散检查不覆盖采样间隙。仅数字几何，装配、强度与安全性均未验证。'))
+ paint()
+}
+function paint(){
+ const W=stage.clientWidth,H=stage.clientHeight,d=Math.min(2,window.devicePixelRatio||1)
+ if(stage.width!==Math.floor(W*d)||stage.height!==Math.floor(H*d)){stage.width=W*d;stage.height=H*d}
+ ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,W,H)
+ ctx.fillStyle='#d0d0bc'
+ for(let i=10;i<W;i+=19)for(let j=11;j<H;j+=19)ctx.fillRect(i,j,1.4,1.4)
+ function line(pts,color,width,dash=[],closed=false){
+  if(!pts.length)return;ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i])
+  if(closed)ctx.closePath();ctx.strokeStyle=color;ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke()
+ }
+ function circle(x,y,r,fill,stroke='#1d393a',width=1.5){
+  ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fillStyle=fill;ctx.fill();ctx.setLineDash([]);ctx.lineWidth=width;ctx.strokeStyle=stroke;ctx.stroke()
+ }
+ put('angleText',(theta*DEG).toFixed(1)+'°');$('angle').value=theta*DEG
+ if(drawMode){line(stroke,colors[1],3);if(stroke.length)circle(...stroke[0],7,'#fff');return}
+ const w=pose(p,theta),extent=trace.concat(overlay,[[0,0],[p[0],0],[-p[1],p[1]],[p[1],-p[1]]])
+ for(let i=0;i<72;i++){
+  const v=pose(p,i*TAU/72);if(v)extent.push(v[2],v[4])
+ }
+ const box=bounds(extent),scale=Math.min((W-70)/(box.X-box.x),(H-95)/(box.Y-box.y)),ox=W/2-scale*(box.x+box.X)/2,oy=H/2+10+scale*(box.y+box.Y)/2
+ const px=([x,y])=>[ox+scale*x,oy-scale*y]
+ screen={ox,oy,scale}
+ if(!w){
+  ctx.font='bold 16px sans-serif';ctx.fillStyle='#ad3d20';ctx.fillText(L('No assembly at this angle','此角度无法装配'),28,H/2);return
+ }
+ line(overlay.map(px),'#694c87',5,[4,7],true)
+ line(trace.map(px),'#00a590',2.5,[],true)
+ if(heat&&auditResult.fit){
+  const e=auditResult.fit.errors,pts=resample(trace,N).map(px)
+  for(let j=0;j<N;j++)line([pts[j],pts[(j+1)%N]],'hsl('+Math.round(150-150*e[j]/Math.max(...e,.00001))+',70%,40%)',4)
+ }
+ const pins=w.map(px),wide=Math.max(6,Math.min(15,scale*4))
+ circle(ox,oy,scale*p[1],'transparent','#dca08b',1)
+ for(let l of [3,2,4,5,1,0]){
+  const [j,k]=links[l],off=layers?[0,-14,-28,14,-14,-14][l]:0
+  const pts=[j,k].map(i=>[pins[i][0],pins[i][1]+off]);
+  if(layers)for(let i=0;i<2;i++)line([pins[[j,k][i]],pts[i]],'#455553',1,[3,3])
+  line(pts,'#fffdf6',wide+3);line(pts,colors[l],wide)
+ }
+ for(let i=0;i<5;i++){
+  const [x,y]=pins[i];circle(x,y,i===1?12:8,i===1?'#ef6239':i===4?'#0e5551':'#fffdf6')
+  circle(x,y,2,'#132e32')
+  ctx.fillStyle='#102529';ctx.font='bold 13px monospace';ctx.fillText(['A','B','C','D','P'][i],x+10,y-12)
+ }
+ if(clearance(w)<=0){
+  let best=Infinity,hit=0;
+  for(let i=0;i<4;i++)for(let j of [[3,0],[0,1,4,5],[1,2,4,5],[0,1,2,3,4,5]][i]){
+   const [a,b]=links[j];if(i===a||i===b)continue
+   let g=distSeg(w[i],w[a],w[b]);if(g<best){best=g;hit=i}
+  }
+  circle(...pins[hit],20,'#ef492625','#c64320',3)
+ }
+}
+function frame(now){
+ if(playing){
+  theta=(theta+Math.min(60,now-last)*(slow ? .00032 : .0013))%TAU
+  paint()
+ }
+ last=now;requestAnimationFrame(frame)
+}
+function start(){
+ if(worker){stop();message='cancel';render();return}
+ stop();choices=null;message='search'
+ const u=URL.createObjectURL(new Blob([workerText],{type:'text/javascript'}))
+ worker=new Worker(u);URL.revokeObjectURL(u)
+ worker.onerror=()=>{stop();message='error';render()}
+ worker.onmessage=e=>{
+  const r=e.data.r;stop()
+  if(!r){message='error';render();return}
+  choices=[r.chosen,r.closest,r.strong];$('pick').value='0'
+  p=r.chosen.p;variant=-1;message='done';measure();render()
+ }
+ worker.postMessage({q,budget:1200,seed:41});render()
+}
+function target(qNew){
+ stop();selection=3;variant=-1;choices=null;q=resample(validateTarget(qNew),512);measure();start()
+}
+async function loadFile(f){
+ if(!f)return
+ stop()
+ try{
+  if(f.size>524288)throw Error('limit')
+  const text=await f.text()
+  if(text.includes('<metadata id="M1">')||text.trim().startsWith('{')){
+   const d=restore(text);p=d.p;q=d.q;selection=3;variant=-1;choices=null;message='';measure()
+  }else return target(parseSVG(text))
+ }catch(ex){message=ex.message==='open'?'open':'bad'}
+ render()
+}
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''}
+$('upload').onclick=()=>$('file').click()
+$('draw').onclick=()=>{const b=!drawMode;stop();drawMode=b;message='';render()}
+$('lang').onclick=()=>{cn=!cn;render()}
+$('which').onchange=e=>sampleCase([0,2,3][+e.target.value])
+$('reset').onclick=()=>{slow=false;sampleCase(0)}
+$('failed').onclick=()=>sampleCase(0);$('safe').onclick=()=>sampleCase(1)
+$('search').onclick=start
+$('pick').onchange=e=>{p=choices[+e.target.value].p;measure();render()}
+$('play').onclick=()=>{playing=!playing;drawMode=false;render()}
+$('slow').onclick=()=>{slow=!slow;render()}
+$('heat').onclick=()=>{heat=!heat;render()}
+$('explode').onclick=()=>{layers=!layers;render()}
+$('angle').oninput=e=>{playing=false;theta=+e.target.value/DEG;render()}
+$('jump').onclick=()=>{playing=false;theta=auditResult.first/DEG;render()}
+$('rod').oninput=e=>{stop();variant=-1;message='';choices=null;p=p.slice();p[2]=+e.target.value;measure();render()}
+function point(e){const b=stage.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+stage.onpointerdown=e=>{
+ drag=true;playing=false
+ if(e.isTrusted)stage.setPointerCapture(e.pointerId)
+ if(drawMode)stroke=[]
+ stage.onpointermove(e);render()
+}
+stage.onpointermove=e=>{
+ if(!drag)return
+ const [x,y]=point(e)
+ if(drawMode){if(stroke.length<4096)stroke.push([x,y])}
+ else theta=(Math.atan2(screen.oy-y,x-screen.ox)+TAU)%TAU
+ paint()
+}
+stage.onpointercancel=()=>{drag=false;stroke=[];paint()}
+stage.onpointerup=e=>{
+ if(!drag)return
+ stage.onpointermove(e);drag=false
+ if(!drawMode)return
+ if(stroke.length<5||bounds(stroke).d<16||gap(stroke[0],stroke[stroke.length-1])>.04*bounds(stroke).d){
+  message='open';stroke=[];render();return
+ }
+ stroke.pop();target(stroke.map(([x,y])=>[x,-y]))
+}
+document.addEventListener('keydown',e=>{
+ if(['SELECT','INPUT'].includes(e.target.tagName))return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();playing=false;theta=(TAU+theta+(e.key==='ArrowLeft'?-1:1)/DEG)%TAU;render()}
+ if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();$('play').click()}
+})
+window.addEventListener('resize',paint)
+download('sample',JSON.stringify(model(specimens[0],pattern(0))),'application/json','collision.json')
+sampleCase(0);requestAnimationFrame(frame)
+</script></body></html>
