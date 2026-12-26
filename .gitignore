@@ -1,0 +1,7 @@
+dist/
+experiments/shards/
+experiments/*png
+experiments/browser*
+experiments/web*.log
+experiments/report.json
+experiments/results.json

@@ -1,0 +1,1 @@
+Original source, test data and graphic design. All rights reserved. No external assets or runtime packages distributed. Node.js (MIT and component licenses) and Python (PSF license) are used for development. Optional local tests use Qt 5 (LGPLv3), PyQt5 (GPLv3) and the Slicer Designer plugin (Slicer license).
