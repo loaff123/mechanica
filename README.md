@@ -1,5 +1,7 @@
 # Mechanica · Curve workshop
 
+[Open the verified demo](https://loaff123.github.io/mechanica/)
+
 Drag the orange crank. The default pen bracket strikes the fixed pin at about 62°. Click **Full turn** to increase the local pen offset by 5 mm. Turn on **Error**, compare the paths, then sketch a loop with **Draw path**. A browser Worker searches for a new mechanism. Download a dimensioned SVG or JSON and load it back with **Open SVG / JSON**. Arrow keys step and space plays. A collision is highlighted during playback. Scrubbing through it shows the mathematical continuation.
 
 ## Rebuild
